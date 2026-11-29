@@ -35,7 +35,7 @@ const RULES = [
   ["logins", "admin", "admin"], ["logins/{self}", "view", "interact"], ["leaves", "view", "admin"],
   ["leaves/{self}", "view", "interact"], ["reqs", "view", "admin"], ["reqs/{self}", "view", "interact"],
   ["billing", "view", "admin"], ["billing/{self}", "view", "interact"], ["reviews", "view", "interact"],
-  ["dms", "view", "interact"], ["hrdata", "admin", "admin"], ["private", "admin", "admin"], ["private/{self}", "view", "interact"]
+  ["dms", "view", "interact"], ["sprate", "view", "admin"], ["sprate/{self}", "view", "interact"], ["hrdata", "admin", "admin"], ["private", "admin", "admin"], ["private/{self}", "view", "interact"]
 ].map(([p, read, write]) => ({ p, read, write, segs: p ? p.split("/") : [] }));
 const LV = { view: 1, interact: 2, admin: 3, owner: 4 };
 function ruleFor(docPath, uid) {
@@ -133,7 +133,7 @@ function body(req, limit = 2e6) { return new Promise((ok, no) => { const ch = []
 const PUB = path.join(ROOT, "server");
 function page() {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  return html.replace("<script", '<script>window.__NANMA_SERVER=true;</script><script src="/shim.js"></script><script')
+  return html.replace("<script", '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000"><link rel="apple-touch-icon" href="/app-icon.png"><link rel="icon" type="image/png" href="/app-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Nanma CRM"><meta name="apple-mobile-web-app-status-bar-style" content="black"><script>window.__NANMA_SERVER=true;</script><script src="/shim.js"></script><script')
     .split(" (open it while signed in to claude.ai)").join("")
     .split("\\n(Sign in to claude.ai with your own account first.)").join("");
 }
@@ -188,6 +188,9 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x"); const P = url.pathname;
     if (P === "/healthz") return send(res, 200, { ok: true });
+    if (P === "/manifest.webmanifest") { res.writeHead(200, { "Content-Type": "application/manifest+json", "Cache-Control": "max-age=3600" }); return res.end(JSON.stringify({ name: "Nanma CRM", short_name: "Nanma CRM", start_url: "/#home", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000", icons: [{ src: "/app-icon.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/app-icon.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] })); }
+    if (P === "/app-icon.png") { try { const b = fs.readFileSync(path.join(ROOT, "desktop", "build", "icon.png")); res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=86400" }); return res.end(b); } catch (e) { return send(res, 404, { error: "no icon" }); } }
+    if (P === "/android") { res.writeHead(302, { Location: "https://github.com/SniPerAshAn/nanma-crm/releases/download/android-latest/Nanma-CRM.apk" }); return res.end(); }
     if (P === "/install") { res.writeHead(302, { Location: "https://github.com/SniPerAshAn/nanma-crm/releases/latest/download/Nanma-CRM-Setup.exe" }); return res.end(); }
     if (P.startsWith("/iclock/")) return esslHandle(req, res, url, P);
     if (P === "/shim.js") return send(res, 200, fs.readFileSync(path.join(PUB, "shim.js")), "text/javascript");
