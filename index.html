@@ -743,6 +743,10 @@ function viewAwards(){
   ${ps.length?ps.sort((a,b)=>(mean(b.stars)||0)-(mean(a.stars)||0)).map(p=>`<tr><td><div class="row">${av(p.id,26)}${esc(nm(p.id))}</div></td><td>${esc(desig(p.id)||(ROLES.find(r=>r[0]===role(p.id))||[0,"Staff"])[1])}${memberOf(p.id)&&memberOf(p.id).dept?" · "+esc(memberOf(p.id).dept):""}</td><td>${p.items}</td><td>${p.done}</td><td>${p.done?Math.round(p.onTime/p.done*100)+"%":"—"}</td><td><strong>${p.stars.length?star(mean(p.stars)):"—"}</strong></td><td>${fmtHrs(p.ms)}</td><td>${p.am.cards?star(mean(p.am.stars))+" · "+p.am.other+" “Other” · "+p.am.late+" overdue"+(p.am.appr?" · "+p.am.appr+" slow approval"+(p.am.appr>1?"s":""):""):"—"}</td><td class="small">${spCell(spm[p.id])}</td></tr>`).join(""):`<tr><td colspan="9" class="muted">No work recorded for this month.</td></tr>`}</tbody></table></div>${(()=>{const ids=new Set(ps.map(p=>p.id));const rest=spArr.filter(o=>!ids.has(o.id));return rest.length?`<h3 class="h2" style="font-size:15px;margin-top:12px">Education speech – people with no work recorded this month</h3><div class="tablewrap"><table><thead><tr><th>Person</th><th>Education speech</th></tr></thead><tbody>${rest.map(o=>`<tr><td><div class="row">${av(o.id,24)}${esc(nm(o.id))}</div></td><td class="small">${spCell(o)}</td></tr>`).join("")}</tbody></table></div>`:"";})()}<p class="xs muted" style="margin-bottom:0">Education speech: ✔ completed · ⏱ done late · ✖ missed · then the average audience stars (number of ratings). Speech scores don't change anyone's work rating.</p></section></div>`;
 }
 function inviteLink(code){return APP_URL+"#join-"+code;}
+function pushSetupPanel(){if(!S.owner||!window.__NANMA_SERVER)return"";if(S.pushSt===undefined){S.pushSt=null;fetch("/api/push/status").then(r=>r.json()).then(j=>{S.pushSt=j;renderMain();}).catch(()=>{S.pushSt={};});}const st=S.pushSt||{};
+  return `<section class="panel" style="gap:8px"><div class="between" style="flex-wrap:wrap;gap:8px"><h2 class="h2">📱 Phone push notifications ${st.configured?`<span class="chip good">On</span>`:`<span class="chip">Not set up</span>`}</h2>${st.configured?`<div class="row" style="gap:8px"><button class="btn sm ghost" data-act="push-test">Send a test to my phone</button><button class="btn sm ghost" data-act="push-off">Turn off</button></div>`:""}</div>
+  ${st.configured?`<p class="small" style="margin:0">Firebase project <strong>${esc(st.project||"")}</strong> · <strong>${st.devices||0}</strong> phone${st.devices===1?"":"s"} registered. Staff get alerts for new work, cards reaching their stage, approvals, mentions, comments, to-dos and direct messages – even when the Android app is closed.</p>`:
+  `<p class="small muted" style="margin:0">Push sends alerts to the Android app even when it's closed. One-time setup: in <strong>Firebase console → Project settings → Service accounts</strong>, click <strong>Generate new private key</strong>, then upload that file here. It stays on your server.</p><label class="btn sm" style="width:max-content;cursor:pointer">Upload Firebase key (.json)<input type="file" accept=".json,application/json" data-act-change="push-key" hidden></label>`}</section>`;}
 function mePanel(claimed){if(!S.owner||memberOf(S.me))return"";const free=Object.entries(S.invites).filter(([c])=>!claimed[c]).sort((a,b)=>(a[1].name||"").localeCompare(b[1].name||""));const myName=((S.prof[S.me]||{}).name||"").toLowerCase();const guess=(free.find(([c,v])=>myName&&(v.name||"").toLowerCase().includes(myName.split(" ")[0]))||[])[0]||"";
   return `<section class="panel" style="border:2px solid var(--red)"><h2 class="h2">You're not in the team list yet</h2><p class="small" style="margin-top:0">Your owner login isn't linked to an employee, so you don't show up under Employees, in pickers or in the attendance list. Link yourself once:</p>
   <div class="row" style="flex-wrap:wrap;gap:10px;align-items:center">${free.length?`<label class="sr" for="meclaim">Pick yourself</label><select id="meclaim" class="in" style="max-width:280px"><option value="">I'm already added as…</option>${free.map(([c,v])=>`<option value="${esc(c)}"${c===guess?" selected":""}>${esc(v.name)} – ${esc(v.desig||"")}</option>`).join("")}</select><button class="btn" data-act="me-claim">That's me</button><span class="muted small">or</span>`:""}<button class="btn ${free.length?"ghost":""}" data-act="me-add-hr">Add me as HR</button></div>
@@ -756,6 +760,7 @@ function viewTeam(){
   return `<div class="wrap"><div class="between"><h1 class="h1">Team &amp; onboarding</h1>${isHR()?`<button class="btn" data-act="new-invite">+ Add employee</button>`:`<span class="chip">Only HR can add or remove employees</span>`}</div>
   <div class="notice"><strong>How onboarding works:</strong> 1) Add the employee with their designation. 2) Press <strong>Copy invite link</strong> and send it on WhatsApp or email. 3) They open it while signed in to claude.ai and press <strong>Join</strong>. Then they can be assigned subtasks and are rated on them.<br><br><strong>So the link opens for them:</strong> in this page's Share menu, set general access to <strong>your organization – Contributor</strong>. Give heads <strong>Editor</strong> so they can create, move and send back cards.</div>
   ${mePanel(claimed)}
+  ${pushSetupPanel()}
   ${loginsPanel(true)}
   <section class="panel"><div class="between"><h2 class="h2">Departments</h2><span class="muted small">Every employee belongs to one department.</span></div>
   <div class="row" style="flex-wrap:wrap;gap:8px">${depts().map((d,i)=>{const n=Object.values(S.invites).filter(v=>v.dept===d).length;return `<span class="chip" style="font-size:13px;padding:6px 6px 6px 12px;gap:8px">${esc(d)} <span class="muted">${n}</span><button type="button" class="btn sm ghost" style="min-height:24px;padding:0 6px" data-act="rename-dept" data-i="${i}" aria-label="Rename ${esc(d)}">✎</button><button type="button" class="btn sm ghost" style="min-height:24px;padding:0 6px" data-act="remove-dept" data-i="${i}" aria-label="Remove ${esc(d)}">✕</button></span>`;}).join("")}</div>
@@ -1208,6 +1213,8 @@ document.addEventListener("click",e=>{
     case"m-close":{if(S.mMore){S.mMore=false;renderBar();}break;}
     case"m-search":{const b=document.getElementById("bar");b.classList.toggle("sq");if(b.classList.contains("sq")){const i=document.getElementById("sq");if(i)setTimeout(()=>i.focus(),30);}break;}
     case"apk-later":{try{localStorage.setItem("nanma_apk_later",String(Date.now()));}catch(_){}renderAll();break;}
+    case"push-test":{fetch("/api/push/test",{method:"POST"}).then(r=>r.json()).then(j=>toast(j.sent?"Test sent to "+j.sent+" phone"+(j.sent>1?"s":""):(j.error||"No phone registered for you yet – open the Android app and allow notifications."))).catch(()=>toast("Couldn't send."));break;}
+    case"push-off":{if(!S.pushOffArm){S.pushOffArm=true;toast("Tap Turn off again to stop push notifications for everyone.");setTimeout(()=>{S.pushOffArm=false;},5000);break;}S.pushOffArm=false;fetch("/api/push/key",{method:"DELETE"}).then(()=>{toast("Push notifications turned off.");S.pushSt=undefined;renderMain();});break;}
     case"theme-toggle":setTheme(isDark()?"light":"dark");break;
     case"lg-eye":{const i=document.getElementById("lg-p");if(i){const sh=i.type==="password";i.type=sh?"text":"password";t.textContent=sh?"Hide":"Show";}break;}
     case"owner-reset":{if(!S.owner)break;if(S.ownerResetSure!==true){S.ownerResetSure=true;t.textContent="Click again to remove your password";break;}const L=clone(S.logs[S.me]||{});delete L.id;delete L.lock;write("timelogs/"+S.me,L);S.logs[S.me]=Object.assign({id:S.me},L);del("leads/login_"+S.me);logAct("removed their own CRM password from the sign-in screen (owner)",null);setUnlocked(false);document.getElementById("main").dataset.gate="";renderAll();toast("Your password was removed. Set a new one on the Team page.");break;}
@@ -1305,7 +1312,7 @@ document.addEventListener("click",e=>{
     case"ntf-on":ntfEnable();break;
     case"ntf-off":ntfDisable();break;
     case"ntf-hide":ntfLS("nanma_ntf_hide","1");renderMain();break;
-    case"ntf-test":try{new Notification("🔔 Nanma CRM",{body:"Test notification – this is how mentions and new work will appear.",tag:"nanma-test2",icon:ntfIcon()});}catch(_){toast("Couldn't show a notification.");}break;
+    case"ntf-test":ntfShow("🔔 Nanma CRM","Test notification – this is how mentions and new work will appear.",{tag:"nanma-test2",href:"#hey"});if(NAPP.push)fetch("/api/push/test",{method:"POST"}).catch(()=>{});break;
     case"vt-start":vtStart(t.dataset.ed);break;
     case"vn-start":vnStart(t.dataset.ed,t.dataset.post,{c:t.dataset.c,id:t.dataset.id});break;
     case"comp-tab":S.compTab=S.compTab||{};S.compTab[t.dataset.c]=t.dataset.id;renderMain();break;
@@ -1338,6 +1345,7 @@ document.addEventListener("focusout",e=>{const p=e.target.closest&&e.target.clos
 document.addEventListener("change",e=>{
   const t=e.target;const a=t.dataset.actChange;
   if(t.dataset.f&&S.modal&&S.modal.f&&t.tagName==="SELECT")setPath(S.modal.f,t.dataset.f,t.value);
+  if(a==="push-key"&&t.files&&t.files[0]){const f=t.files[0];f.text().then(txt=>fetch("/api/push/key",{method:"POST",headers:{"Content-Type":"application/json"},body:txt})).then(r=>r.json()).then(j=>{if(j.ok){toast("Push is on – project "+j.project);S.pushSt=undefined;renderMain();}else toast(j.error||"Couldn't save the key.");}).catch(()=>toast("Couldn't read that file."));t.value="";return;}
   if(a==="card-pri"&&S.modal&&S.modal.f){const v=t.value==="high"?"high":"normal";S.modal.f.pri=v;(S.modal.f.subs||[]).forEach(x=>{x.pri=v;});renderModal(true);}
   if(a==="format"&&S.modal&&!S.modal.edit){applyPreset(S.modal.f);renderModal(true);}
   if(a==="reason"){S.modal.f.reason=t.value;renderModal(true);}
@@ -2126,7 +2134,7 @@ function isDark(){return document.documentElement.getAttribute("data-theme")==="
 function setTheme(t){document.documentElement.setAttribute("data-theme",t);try{localStorage.setItem("nanma_theme",t);}catch(e){}renderAll();}
 function inDesktopApp(){return /Electron/i.test(navigator.userAgent);}
 function canInstallApp(){return !!window.__NANMA_SERVER&&!inDesktopApp()&&/Windows/i.test(navigator.userAgent);}
-function doLogout(){if(window.__NANMA_SERVER){fetch("/api/logout",{method:"POST"}).finally(()=>{location.href="/";});return;}setUnlocked(false);S.modal=null;renderModal();renderAll();}
+function doLogout(){if(window.__NANMA_SERVER&&NAPP.token){try{fetch("/api/push/unregister",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:NAPP.token}),keepalive:true});}catch(_){}}if(window.__NANMA_SERVER){fetch("/api/logout",{method:"POST"}).finally(()=>{location.href="/";});return;}setUnlocked(false);S.modal=null;renderModal();renderAll();}
 
 /* Team page: logins panel */
 function underMe(u){if(isHR())return true;if(u===S.me)return true;const ms=members();const me=ms[S.me],x=ms[u];if(!me||!x)return false;if(x.role==="hr"||x.role==="head"||x.admin)return false;
@@ -3440,39 +3448,64 @@ setInterval(tourMaybe,1500);
 
 /* ================= Windows / desktop notifications ================= */
 const NTF={last:0,started:Date.now(),busy:false};
-const ntfSupported=()=>"Notification" in window&&window.isSecureContext&&!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const NAPP={perm:"default",ready:false,started:false,token:"",push:false};
+function capPlug(n){const C=window.Capacitor;if(!C||!/NanmaApp/i.test(navigator.userAgent))return null;const P=C.Plugins||{};return P[n]||(C.registerPlugin?C.registerPlugin(n):null);}
+const capLN=()=>capPlug("LocalNotifications");
+const ntfSupported=()=>!!capLN()||("Notification" in window&&window.isSecureContext&&!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+function ntfPerm(){if(capLN())return NAPP.perm;try{return Notification.permission;}catch(_){return "denied";}}
+const NTF_WORD=()=>capLN()?"Phone notifications":"Windows notifications";
+function capPermMap(r){const v=(r&&(r.display||r.receive))||"prompt";return v==="granted"?"granted":v==="denied"?"denied":"default";}
+async function ntfRequest(){const L=capLN();if(L){try{NAPP.perm=capPermMap(await L.requestPermissions());}catch(_){}return NAPP.perm;}return await Notification.requestPermission();}
+function ntfShow(title,body,target){const L=capLN();const b=String(body||"").replace(/<[^>]+>/g,"");
+  if(L){try{L.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body:b,channelId:"crm",smallIcon:"ic_stat_nanma",iconColor:"#FF0000",extra:{open:(target&&target.open)||"",href:(target&&target.href)||""}}]});}catch(_){}return;}
+  try{const n=new Notification(title,{body:b,tag:(target&&target.tag)||String(Date.now()),icon:ntfIcon()});n.onclick=()=>{window.focus();if(target)ntfOpen(target);n.close();};}catch(_){}}
+async function appNtfInit(){if(NAPP.started)return;const L=capLN();if(!L)return;NAPP.started=true;
+  try{NAPP.perm=capPermMap(await L.checkPermissions());}catch(_){}
+  try{await L.createChannel({id:"crm",name:"CRM alerts",description:"Mentions, new work, approvals",importance:5,visibility:1,vibration:true});}catch(_){}
+  try{L.addListener("localNotificationActionPerformed",a=>{const x=(a&&a.notification&&a.notification.extra)||{};ntfOpen(x);});}catch(_){}
+  NAPP.ready=true;if(NAPP.perm==="default"&&ntfLS("nanma_ntf")!=="off"){await ntfRequest();if(NAPP.perm==="granted")ntfLS("nanma_ntf","on");}
+  renderAll();pushInit();}
+async function pushInit(){const P=capPlug("PushNotifications");if(!P||!/NanmaPush/i.test(navigator.userAgent)||!S.me)return;
+  let st={};try{st=await fetch("/api/push/status").then(r=>r.json());}catch(_){}if(!st.configured)return;
+  try{let p=await P.checkPermissions();if(p.receive!=="granted")p=await P.requestPermissions();if(p.receive!=="granted")return;
+    try{await P.createChannel({id:"crm",name:"CRM alerts",description:"Mentions, new work, approvals",importance:5,visibility:1,vibration:true});}catch(_){}
+    P.addListener("registration",t=>{NAPP.token=t.value;fetch("/api/push/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:t.value,platform:/iPhone|iPad/i.test(navigator.userAgent)?"ios":"android"})}).then(r=>{if(r.ok){NAPP.push=true;renderAll();}}).catch(()=>{});});
+    P.addListener("pushNotificationActionPerformed",a=>{const d=(a&&a.notification&&a.notification.data)||{};if(d.card)openModal({type:"card",id:d.card});else if(d.href)location.hash=d.href;});
+    await P.register();}catch(e){console.log("push",e);}}
 const ntfLS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,String(v));}catch(_){return null;}};
-const ntfOn=()=>ntfSupported()&&Notification.permission==="granted"&&ntfLS("nanma_ntf")!=="off";
+const ntfOn=()=>ntfSupported()&&ntfPerm()==="granted"&&ntfLS("nanma_ntf")!=="off";
 function ntfKey(x){return (x.icon||"")+"|"+(x.at||0)+"|"+(x.text||"").slice(0,60);}
 async function ntfEnable(){if(!ntfSupported()){toast("This browser can't show notifications here.");return;}
-  let p=Notification.permission;if(p==="default")p=await Notification.requestPermission();
-  if(p==="granted"){ntfLS("nanma_ntf","on");ntfLS("nanma_ntf_last",Date.now());try{new Notification("Nanma CRM",{body:"Notifications are on. You'll get one when someone mentions you or sends you work.",tag:"nanma-test",icon:ntfIcon()});}catch(_){}toast("Windows notifications are on");}
-  else if(p==="denied")toast("Notifications are blocked. Click the padlock next to the address, set Notifications to Allow, then reload.");
+  let p=ntfPerm();if(p==="default")p=await ntfRequest();
+  if(p==="granted"){ntfLS("nanma_ntf","on");ntfLS("nanma_ntf_last",Date.now());ntfShow("Nanma CRM","Notifications are on. You'll get one when someone mentions you or sends you work.",{tag:"nanma-test"});toast(NTF_WORD()+" are on");pushInit();}
+  else if(p==="denied")toast(capLN()?"Notifications are blocked. Open Android Settings → Apps → Nanma CRM → Notifications and allow them.":"Notifications are blocked. Click the padlock next to the address, set Notifications to Allow, then reload.");
   renderMain();}
-function ntfDisable(){ntfLS("nanma_ntf","off");toast("Windows notifications are off on this computer");renderMain();}
+function ntfDisable(){ntfLS("nanma_ntf","off");toast(NTF_WORD()+" are off on this "+(capLN()?"phone":"computer"));renderMain();}
 function ntfIcon(){return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#000"/><text x="18" y="44" font-family="Arial" font-weight="700" font-size="36" fill="#fff">n</text><circle cx="45" cy="42" r="5" fill="#FF0000"/></svg>');}
 function ntfPanel(){if(!ntfSupported())return isPhone()?`<section class="panel"><h2 class="h2">🔔 Notifications</h2><p class="small muted">Pop-up notifications work on your computer (Chrome, Edge or the Windows app). On your phone, check this Hey! page for anything new.</p></section>`:`<section class="panel"><h2 class="h2">🔔 Windows notifications</h2><p class="small muted">This browser can't show notifications for the CRM. Use Chrome or Edge.</p></section>`;
-  const p=Notification.permission,on=ntfOn();
-  return `<section class="panel" style="gap:8px"><div class="between" style="flex-wrap:wrap;gap:8px"><h2 class="h2">🔔 Windows notifications ${on?`<span class="chip good">On</span>`:`<span class="chip">Off</span>`}</h2>${on?`<div class="row" style="gap:8px"><button class="btn sm ghost" data-act="ntf-test">Send a test</button><button class="btn sm ghost" data-act="ntf-off">Turn off</button></div>`:p==="denied"?"":`<button class="btn sm" data-act="ntf-on">Turn on</button>`}</div>
-  <p class="small muted" style="margin:0">${p==="denied"?"Notifications are blocked for this site. Click the padlock next to the web address → <strong>Notifications</strong> → <strong>Allow</strong>, then reload the page.":"You get a pop-up in the corner of your screen when someone @mentions you, assigns you work, sends work back, when a card reaches your subtask, and when work you assigned is waiting for your approval."} Keep the CRM open in a tab – it can be minimised or behind other windows. This setting is for this computer only.</p></section>`;}
-function ntfStrip(){if(!ntfSupported()||Notification.permission!=="default"||ntfLS("nanma_ntf_hide"))return "";
-  return `<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>🔔 <strong>Turn on Windows notifications</strong> so you never miss a mention, new work or an approval.</span><span style="flex:1"></span><button class="btn sm" data-act="ntf-on">Turn on</button><button class="btn sm ghost" data-act="ntf-hide">Not now</button></div>`;}
+  const p=ntfPerm(),on=ntfOn(),app=!!capLN();
+  return `<section class="panel" style="gap:8px"><div class="between" style="flex-wrap:wrap;gap:8px"><h2 class="h2">🔔 ${NTF_WORD()} ${on?`<span class="chip good">On</span>`:`<span class="chip">Off</span>`}</h2>${on?`<div class="row" style="gap:8px"><button class="btn sm ghost" data-act="ntf-test">Send a test</button><button class="btn sm ghost" data-act="ntf-off">Turn off</button></div>`:p==="denied"?"":`<button class="btn sm" data-act="ntf-on">Turn on</button>`}</div>
+  <p class="small muted" style="margin:0">${app?(p==="denied"?"Notifications are blocked. Open Android Settings → Apps → Nanma CRM → Notifications and allow them.":`You get a phone notification when someone @mentions you, assigns you work, sends work back, when a card reaches your subtask, and when work you assigned is waiting for your approval. ${NAPP.push?"<strong>Push is on</strong> – alerts arrive even when the app is closed.":"They arrive while the app is open or running in the background."}`):p==="denied"?"Notifications are blocked for this site. Click the padlock next to the web address → <strong>Notifications</strong> → <strong>Allow</strong>, then reload the page.":"You get a pop-up in the corner of your screen when someone @mentions you, assigns you work, sends work back, when a card reaches your subtask, and when work you assigned is waiting for your approval."}${app?"":" Keep the CRM open in a tab – it can be minimised or behind other windows. This setting is for this computer only."}</p></section>`;}
+function ntfStrip(){if(!ntfSupported()||ntfPerm()!=="default"||ntfLS("nanma_ntf_hide"))return "";
+  return `<div class="notice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>🔔 <strong>Turn on ${NTF_WORD().toLowerCase()}</strong> so you never miss a mention, new work or an approval.</span><span style="flex:1"></span><button class="btn sm" data-act="ntf-on">Turn on</button><button class="btn sm ghost" data-act="ntf-hide">Not now</button></div>`;}
 function ntfCheck(){if(!ntfOn()||NTF.busy||!S.me||!S.ready||!S.ready.cards)return;NTF.busy=true;
   try{let last=Number(ntfLS("nanma_ntf_last"))||NTF.started;const now=Date.now();
    const items=heyItems().filter(x=>(x.mine||x.icon==="@")&&!x.sticky&&x.at>last&&x.at<=now+60000).sort((a,b)=>a.at-b.at);
-   if(items.length){const show=items.length>3?items.slice(-2):items;
-    for(const x of show){try{const n=new Notification((x.icon?x.icon+" ":"")+"Nanma CRM",{body:String(x.text||"").replace(/<[^>]+>/g,""),tag:ntfKey(x),icon:ntfIcon(),renotify:false});n.onclick=()=>{window.focus();ntfOpen(x);n.close();};}catch(_){}}
-    if(items.length>3){try{const n=new Notification("Nanma CRM",{body:`${items.length-2} more updates – open Hey! to see them`,tag:"nanma-more",icon:ntfIcon()});n.onclick=()=>{window.focus();location.hash="#hey";n.close();};}catch(_){}}
+   if(items.length&&!(NAPP.push&&document.hidden)){const show=items.length>3?items.slice(-2):items;
+    for(const x of show)ntfShow((x.icon?x.icon+" ":"")+"Nanma CRM",x.text,Object.assign({tag:ntfKey(x)},x));
+    if(items.length>3)ntfShow("Nanma CRM",`${items.length-2} more updates – open Hey! to see them`,{href:"#hey",tag:"nanma-more"});}
+   if(items.length){
     ntfLS("nanma_ntf_last",Math.max(last,...items.map(x=>x.at)));}
   }finally{NTF.busy=false;}}
 function ntfOpen(x){const m=(x.open||"").match(/data-act="(open-card|open-post)" data-(?:c|id)="([^"]+)"/);if(m){if(m[1]==="open-card")openModal({type:"card",id:m[2]});else openModal({type:"postview",id:m[2]});return;}if(x.href)location.hash=x.href;else location.hash="#hey";}
-function spNotify(){if(!ntfOn()||!S.me||!S.ncal)return;const n=new Date();const mins=n.getHours()*60+n.getMinutes();const t=today();const send=(key,title,body,href)=>{if(ntfLS(key))return;ntfLS(key,"1");try{const x=new Notification(title,{body,tag:key,icon:ntfIcon()});x.onclick=()=>{window.focus();location.hash=href||"#nanma-cal";x.close();};}catch(_){}};
+function spNotify(){if(!ntfOn()||!S.me||!S.ncal)return;const n=new Date();const mins=n.getHours()*60+n.getMinutes();const t=today();const send=(key,title,body,href)=>{if(ntfLS(key))return;ntfLS(key,"1");ntfShow(title,body,{href:href||"#nanma-cal",tag:key});};
   const tm=dayShift(t,1);const u=speakerOn(tm);
   if(u&&mins>=17*60)send("nanma_spn_eve_"+tm,"🎤 Education speech tomorrow",u===S.me?`Tomorrow is your turn – ${SP_TIME}, 5 minutes. Prepare your topic!`:`Tomorrow's speaker: ${nm(u)} at ${SP_TIME}.`);
   const ut=speakerOn(t);
   if(ut===S.me&&mins>=8*60+30&&mins<9*60+35)send("nanma_spn_day_"+t,"🎤 Your education speech is today",`You're speaking at ${SP_TIME}. 5 minutes – good luck!`);
   if(ut&&ut!==S.me&&mins>=9*60+45&&spCanRate(t)&&!spMyRating(t))send("nanma_spn_rate_"+t,"⭐ Rate today's education speech",`How was ${nm(ut)}'s speech? Tap to give stars.`,"#home");}
 setInterval(()=>{try{spNotify();}catch(_){}},60000);
+setInterval(()=>{if(S.me&&!NAPP.started)appNtfInit();},2000);
 setInterval(ntfCheck,5000);
 
 async function boot(){
