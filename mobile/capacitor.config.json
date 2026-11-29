@@ -10,11 +10,19 @@
   "backgroundColor": "#000000",
   "android": {
     "allowMixedContent": false,
-    "appendUserAgent": "NanmaApp/1.0"
+    "appendUserAgent": "NanmaApp/1.0",
+    "adjustMarginsForEdgeToEdge": "force"
   },
   "ios": {
-    "contentInset": "never",
+    "contentInset": "automatic",
     "appendUserAgent": "NanmaApp/1.0",
     "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#000000"
+    }
   }
 }
