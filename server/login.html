@@ -21,11 +21,20 @@
   .switch{margin-top:16px;font-size:14px;text-align:center}.switch a{color:#000}
   .muted{color:#595959;font-size:13px}
   [hidden]{display:none!important}
+  .getapp{display:flex;gap:12px;align-items:center;background:#000;color:#fff;border-radius:12px;padding:12px 14px;margin:6px 0 4px;text-decoration:none}
+  .getapp .ic{width:42px;height:42px;border-radius:10px;background:#111;border:1px solid #333;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;flex:none;line-height:1}.getapp .ic span{color:#FF0000}
+  .getapp b{display:block;font-size:15px}.getapp small{color:#ccc;font-size:12.5px}
+  .getapp .dl{margin-left:auto;background:#fff;color:#000;border-radius:8px;padding:8px 12px;font-weight:700;font-size:14px;white-space:nowrap}
+  .apphint{font-size:12.5px;color:#595959;margin:0 0 14px}
 </style>
 </head>
 <body>
 <div class="box">
   <div class="logo">nanma<span>.</span></div>
+  <div id="getapp" hidden>
+    <a class="getapp" href="/android"><span class="ic">n<span>.</span></span><span><b>Get the Android app</b><small>Faster, full screen, stays signed in</small></span><span class="dl">Download</span></a>
+    <p class="apphint">Open the downloaded file and tap Install. If asked, allow “Install unknown apps”. Or sign in below to use the browser.</p>
+  </div>
 
   <form id="signin">
     <h1>Sign in to the CRM</h1>
@@ -61,6 +70,7 @@
     if (!r.ok) throw new Error(j.error || "Something went wrong – please try again.");
     return j;
   }
+  if (/Android/i.test(navigator.userAgent) && !/NanmaApp/i.test(navigator.userAgent)) $("getapp").hidden = false;
   $("signin").onsubmit = async e => {
     e.preventDefault(); const b = e.target.querySelector("button"); b.disabled = true; $("e1").textContent = "Checking…";
     try { await post("/api/login", { username: $("u").value.trim(), password: $("p").value, stay: $("stay").checked }); location.href = "/" + (location.hash.startsWith("#join-") ? "" : location.hash); }
