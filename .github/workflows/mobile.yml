@@ -25,16 +25,26 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm install --no-audit --no-fund
+      - name: Turn on push when the Firebase file is present
+        run: |
+          if [ -f google-services.json ]; then
+            node -e "const f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));c.android.appendUserAgent='NanmaApp/1.0 NanmaPush/1';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+            echo "Push enabled"; else echo "No google-services.json yet – building without push"; fi
       - run: npx cap add android
       - name: Icons and splash screen
         run: npx capacitor-assets generate --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000' --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000'
       - name: Microphone and camera permissions (voice notes, photo uploads)
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          for p in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
+          for p in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA POST_NOTIFICATIONS; do
             grep -q "android.permission.$p" $M || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" $M
           done
+          grep -q default_notification_icon $M || sed -i 's#</application>#    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_nanma" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="crm" />\n    </application>#' $M
           cat $M
+      - name: Notification icon and Firebase file
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p android/app/src/main/res/drawable-$d; cp assets/notif/ic_stat_nanma_$d.png android/app/src/main/res/drawable-$d/ic_stat_nanma.png; done
+          if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
       - run: npx cap sync android
       - name: Build APK
         working-directory: mobile/android
