@@ -430,6 +430,9 @@ function renderMNav(links,r){let el=document.getElementById("mnav");if(!el){el=d
   <div class="mgrid">${rest.map(l=>`<a href="#${l[0]}" class="${r===l[0]?"on":""}" data-act="m-close">${esc(l[1])}</a>`).join("")}<a href="#bookmarks" data-act="m-close">★ Bookmarks</a></div>
   <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn ghost" data-act="theme-toggle" style="flex:1">${isDark()?"☀ Light mode":"☾ Dark mode"}</button>${S.me&&(lockOf(S.me)||window.__NANMA_SERVER)?`<button class="btn ghost" data-act="logout" style="flex:1">Log out</button>`:""}</div>
   ${isPhone()&&!inStandalone()&&!inPhoneApp()?(isAndroid()&&window.__NANMA_SERVER?`<a href="/android" class="btn" style="width:100%;margin-top:12px;text-decoration:none;justify-content:center">⬇ Download the Android app</a><p class="xs muted" style="margin:6px 0 0">Open the downloaded file and tap Install. If asked, allow "Install unknown apps".</p>`:`<p class="xs muted" style="margin:12px 0 0">Tip: add Nanma CRM to your home screen – ${/iPhone|iPad/i.test(navigator.userAgent)?"tap Share ⬆ then <b>Add to Home Screen</b>":"tap ⋮ then <b>Add to Home screen</b> (or Install app)"}.</p>`):""}</div>`;}
+function androidAppCard(){if(!window.__NANMA_SERVER||!isAndroid()||inPhoneApp())return"";let t=0;try{t=Number(localStorage.getItem("nanma_apk_later")||0);}catch(_){}if(Date.now()-t<3*864e5)return"";
+  return `<section class="panel" style="border:2px solid var(--red);gap:10px"><div class="row" style="gap:12px;align-items:center"><span style="width:46px;height:46px;border-radius:11px;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;flex:none;line-height:1">n<span style="color:#FF0000">.</span></span><div style="flex:1"><strong>Get the Nanma CRM app for Android</strong><div class="small muted">Opens full screen from your home screen and stays signed in.</div></div></div>
+  <div class="row" style="gap:8px"><a href="/android" class="btn" style="flex:1;text-decoration:none;justify-content:center">⬇ Download the app</a><button class="btn ghost" data-act="apk-later">Not now</button></div><p class="xs muted" style="margin:0">Open the downloaded file and tap Install. If Android asks, allow “Install unknown apps” for your browser.</p></section>`;}
 function inPhoneApp(){return /NanmaApp/i.test(navigator.userAgent);}
 function isAndroid(){return /Android/i.test(navigator.userAgent);}
 function isPhone(){return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);}
@@ -489,6 +492,7 @@ function viewHome(){
   return `<div class="wrap">${ntfStrip()}
   <div class="between"><div><p class="muted" style="font-weight:600">${new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}</p><h1 class="h1">Good ${hr<12?"morning":hr<17?"afternoon":"evening"}${S.meP&&S.meP.name?", "+esc(S.meP.name.split(" ")[0]):""}</h1></div>
   ${S.admin?`<div class="row">${canAddClient()?`<button class="btn ghost" data-act="new-client">+ Add client</button>`:""}${canSubs()?`<button class="btn" data-act="new-card">+ New card</button>`:""}</div>`:""}</div>
+  ${androidAppCard()}
   ${homeDayStrip()}
   ${speechRateCard()}
   ${!S.admin&&S.ready.cards?(["head","hr","manager"].includes(role(S.me))&&!S.editor?`<div class="notice"><strong>You're set up as ${role(S.me)==="hr"?"Admin (HR rights)":role(S.me)==="manager"?"Manager":"Department head"}, but your access to this page is still Contributor.</strong> Ask HR to change your access to <strong>Editor</strong> in the page's Share menu, then reload. Until then you can only Start, Stop and Finish your own subtasks and comment.</div>`:`<div class="notice">You can Start, Stop and Finish your own subtasks, comment, post messages and chat. Department heads and HR manage cards.</div>`):""}
@@ -1203,6 +1207,7 @@ document.addEventListener("click",e=>{
     case"m-more":{S.mMore=!S.mMore;renderBar();break;}
     case"m-close":{if(S.mMore){S.mMore=false;renderBar();}break;}
     case"m-search":{const b=document.getElementById("bar");b.classList.toggle("sq");if(b.classList.contains("sq")){const i=document.getElementById("sq");if(i)setTimeout(()=>i.focus(),30);}break;}
+    case"apk-later":{try{localStorage.setItem("nanma_apk_later",String(Date.now()));}catch(_){}renderAll();break;}
     case"theme-toggle":setTheme(isDark()?"light":"dark");break;
     case"lg-eye":{const i=document.getElementById("lg-p");if(i){const sh=i.type==="password";i.type=sh?"text":"password";t.textContent=sh?"Hide":"Show";}break;}
     case"owner-reset":{if(!S.owner)break;if(S.ownerResetSure!==true){S.ownerResetSure=true;t.textContent="Click again to remove your password";break;}const L=clone(S.logs[S.me]||{});delete L.id;delete L.lock;write("timelogs/"+S.me,L);S.logs[S.me]=Object.assign({id:S.me},L);del("leads/login_"+S.me);logAct("removed their own CRM password from the sign-in screen (owner)",null);setUnlocked(false);document.getElementById("main").dataset.gate="";renderAll();toast("Your password was removed. Set a new one on the Team page.");break;}
