@@ -1,0 +1,20 @@
+{
+  "appId": "com.nanmabranding.crm",
+  "appName": "Nanma CRM",
+  "webDir": "www",
+  "server": {
+    "url": "https://crm.nanmabranding.cloud",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "backgroundColor": "#000000",
+  "android": {
+    "allowMixedContent": false,
+    "appendUserAgent": "NanmaApp/1.0"
+  },
+  "ios": {
+    "contentInset": "never",
+    "appendUserAgent": "NanmaApp/1.0",
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
