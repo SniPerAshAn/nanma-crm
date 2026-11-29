@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "517896122158",
+    "project_id": "nanma-crm",
+    "storage_bucket": "nanma-crm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:517896122158:android:2a38215b75848bd3d5d4bf",
+        "android_client_info": {
+          "package_name": "com.nanmabranding.crm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDUk1k5dOvn82sVDKh8OpgbEYayRfeGbUM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
