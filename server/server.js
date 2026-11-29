@@ -35,7 +35,7 @@ const RULES = [
   ["logins", "admin", "admin"], ["logins/{self}", "view", "interact"], ["leaves", "view", "admin"],
   ["leaves/{self}", "view", "interact"], ["reqs", "view", "admin"], ["reqs/{self}", "view", "interact"],
   ["billing", "view", "admin"], ["billing/{self}", "view", "interact"], ["reviews", "view", "interact"],
-  ["dms", "view", "interact"], ["sprate", "view", "admin"], ["sprate/{self}", "view", "interact"], ["hrdata", "admin", "admin"], ["private", "admin", "admin"], ["private/{self}", "view", "interact"]
+  ["dms", "view", "interact"], ["sprate", "view", "admin"], ["sprate/{self}", "view", "interact"], ["hrdata", "admin", "admin"], ["pushtok", "owner", "owner"], ["private", "admin", "admin"], ["private/{self}", "view", "interact"]
 ].map(([p, read, write]) => ({ p, read, write, segs: p ? p.split("/") : [] }));
 const LV = { view: 1, interact: 2, admin: 3, owner: 4 };
 function ruleFor(docPath, uid) {
@@ -131,6 +131,99 @@ setInterval(() => { for (const c of clients) { try { c.res.write(": ping\n\n"); 
 function send(res, code, body, type = "application/json") { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
 function body(req, limit = 2e6) { return new Promise((ok, no) => { const ch = []; let n = 0; req.on("data", d => { n += d.length; if (n > limit) { no(new Error("too_large")); req.destroy(); } else ch.push(d); }); req.on("end", () => ok(Buffer.concat(ch))); req.on("error", no); }); }
 const PUB = path.join(ROOT, "server");
+// ---------- Phone push notifications (Firebase Cloud Messaging, HTTP v1) ----------
+const FCM_FILE = path.join(DATA, "fcm.json");
+let fcmTok = null;
+function fcmCfg() { try { return JSON.parse(fs.readFileSync(FCM_FILE, "utf8")); } catch (_) { return null; } }
+async function fcmAccess() {
+  const k = fcmCfg(); if (!k) return null;
+  if (fcmTok && fcmTok.exp > Date.now() + 60e3) return fcmTok.t;
+  const now = Math.floor(Date.now() / 1000), b = x => Buffer.from(JSON.stringify(x)).toString("base64url");
+  const unsigned = b({ alg: "RS256", typ: "JWT" }) + "." + b({ iss: k.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 });
+  const jwt = unsigned + "." + crypto.sign("RSA-SHA256", Buffer.from(unsigned), k.private_key).toString("base64url");
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + jwt });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) throw new Error((j.error_description || j.error || "Google sign-in failed") + "");
+  fcmTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 }; return fcmTok.t;
+}
+function pushToks(uid) { return ((getDoc("pushtok/" + uid) || {}).list) || {}; }
+function pushSaveToks(uid, list) { const d = { list, at: Date.now() }; qSet.run("pushtok/" + uid, "pushtok", uid, JSON.stringify(d), Date.now()); }
+async function pushSend(uids, title, body, data) {
+  const k = fcmCfg(); if (!k) return 0; let tok; try { tok = await fcmAccess(); } catch (e) { console.error("push auth:", e.message); return 0; }
+  let n = 0;
+  for (const u of new Set(uids.filter(Boolean))) {
+    const L = pushToks(u);
+    for (const t of Object.keys(L)) {
+      try {
+        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${k.project_id}/messages:send`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+          body: JSON.stringify({ message: { token: t, notification: { title: String(title).slice(0, 80), body: String(body).replace(/<[^>]+>/g, "").slice(0, 240) },
+            data: Object.fromEntries(Object.entries(data || {}).map(([a, v]) => [a, String(v || "")])),
+            android: { priority: "high", notification: { channel_id: "crm", icon: "ic_stat_nanma", color: "#FF0000", sound: "default" } } } }) });
+        if (r.ok) { n++; continue; }
+        const j = await r.json().catch(() => ({})); const st = JSON.stringify(j);
+        if (/UNREGISTERED|NOT_FOUND|registration-token-not-registered|Requested entity was not found/.test(st)) { const l = pushToks(u); delete l[t]; pushSaveToks(u, l); }
+        else console.error("push send:", r.status, st.slice(0, 300));
+      } catch (e) { console.error("push send:", e.message); }
+    }
+  }
+  return n;
+}
+function pushNames() {
+  const ps = people(), out = {};
+  for (const [id, p] of Object.entries(ps)) if (p.name) out[id] = p.name;
+  if (!out[cfg.ownerId] && cfg.ownerName) out[cfg.ownerId] = cfg.ownerName;
+  return out;
+}
+function pushMentioned(text, names) {
+  const t = String(text || "").replace(/<[^>]+>/g, " "); if (!t.includes("@")) return [];
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return Object.entries(names).filter(([, n]) => { const f = n.split(" ")[0]; return new RegExp("@(" + [n, f].map(esc).join("|") + ")\\b", "i").test(t); }).map(([id]) => id);
+}
+const PUSH_COLS = { triage: "Triage", int: "Internal Approval", client: "Client Approval", done: "Done", notnow: "Not now", writer: "Writer", designer: "Designer", editor: "Editor", production: "Production" };
+function pushColName(board, id) { const b = board && getDoc("boards/" + board); const c = b && Array.isArray(b.cols) && b.cols.find(x => x.id === id); return (c && c.name) || PUSH_COLS[id] || id; }
+function pushOnWrite(actor, p, old, d) {
+  if (!d || !fs.existsSync(FCM_FILE)) return;
+  try {
+    const coll = p.split("/")[0], names = pushNames(), nm = id => names[id] || "Someone", out = [];
+    const add = (to, body, data) => { for (const u of [].concat(to)) if (u && u !== actor) out.push([u, body, data]); };
+    if (coll === "cards" || coll === "pcards") {
+      const c = d, data = { card: c.id || p.split("/")[1], href: "#my-work" }, seen = new Set((old && old.hist || []).map(h => h.t + "|" + h.at));
+      for (const h of (c.hist || [])) {
+        if (seen.has(h.t + "|" + h.at) || (h.at && Date.now() - h.at > 10 * 60e3)) continue;
+        const by = h.by || actor, subs = c.subs || [];
+        if (h.t === "create") for (const s of subs) if (s.a && s.a !== by) add(s.a, `🗂 ${nm(by)} assigned you a ${s.pri === "high" ? "HIGH-PRIORITY " : ""}subtask on “${c.title}”`, data);
+        if (h.t === "pri" && h.pri === "high") add(h.to, `🔥 ${nm(by)} marked your ${h.sname || "subtask"} on “${c.title}” as HIGH PRIORITY`, data);
+        if (h.t === "reassign") add(h.to, `↩ ${nm(by)} sent “${c.title}” back to you`, data);
+        if (h.t === "move") {
+          if (h.to === "int") add(c.assigner, `✅ “${c.title}” is waiting for your approval`, data);
+          else if (h.to === "done") add(c.assigner, `✅ ${nm(by)} moved your card “${c.title}” to Done`, data);
+          else if (h.to !== "client") for (const s of subs) if (s.a && (s.stage || s.kind) === h.to) add(s.a, `▶ “${c.title}” has reached ${pushColName(c.board, h.to)} – your ${s.name || "subtask"} can start now`, data);
+        }
+        if (h.note) add(pushMentioned(h.note, names), `@ ${nm(by)} mentioned you on “${c.title}”: ${h.note.slice(0, 90)}`, data);
+      }
+      if (!old && c.brief) add(pushMentioned(c.brief, names), `@ ${nm(c.assigner || actor)} mentioned you in the brief of “${c.title}”`, data);
+    } else if ((coll === "comments" || coll === "pcomments") && !old) {
+      const x = d;
+      if (x.rcard) { const c = getDoc("cards/" + x.rcard) || getDoc("pcards/" + x.rcard); if (c) { const sb = (c.subs || []).find(y => y.id === x.sub); add([sb && sb.a, c.assigner], x.vote === "ok" ? `👍 ${nm(x.by)} says “${c.title}” looks good` : `💡 ${nm(x.by)} left a review suggestion on “${c.title}”: ${(x.text || "").slice(0, 90)}`, { card: c.id || x.rcard }); } }
+      else {
+        const c = getDoc("cards/" + x.card) || getDoc("pcards/" + x.card), m = !c && getDoc("messages/" + x.card), tg = c || m, title = tg ? tg.title : "";
+        const ment = pushMentioned(x.text, names); const txt = (x.text || (x.audio ? "🎤 voice note" : "")).slice(0, 90);
+        add(ment, `@ ${nm(x.by)} mentioned you${title ? ` on “${title}”` : ""}: ${txt}`, c ? { card: c.id || x.card } : { href: "#hey" });
+        if (tg) { const inv = [tg.by, tg.assigner, ...((tg.subs || []).map(s => s.a))].filter(u => u && !ment.includes(u)); add([...new Set(inv)], `💬 ${nm(x.by)} commented on “${title}”: ${txt}`, c ? { card: c.id || x.card } : { href: "#hey" }); }
+      }
+    } else if (coll === "chat" && !old) {
+      if (d.dm && d.to) add(d.to, `💬 ${nm(d.by)}: ${(d.text || "").slice(0, 120)}`, { href: "#home", dm: d.by });
+      else add(pushMentioned(d.text, names), `@ ${nm(d.by)} mentioned you in chat: ${(d.text || "").slice(0, 90)}`, { href: d.client ? "#chat-" + d.client : "#home" });
+    } else if (coll === "messages" && !old) {
+      add(pushMentioned(d.body, names), `@ ${nm(d.by)} mentioned you in “${d.title || "a message"}”`, { href: "#hey" });
+    } else if (coll === "todos") {
+      if (d.a && !d.done && (!old || old.a !== d.a)) add(d.a, `☑ ${nm(d.by || actor)} assigned you a to-do: ${d.title || ""}`, { href: d.client ? "#todos-" + d.client : "#hey" });
+    }
+    const seen = new Set();
+    for (const [u, body, data] of out) { const k = u + "|" + body; if (seen.has(k)) continue; seen.add(k); pushSend([u], "Nanma CRM", body, data); }
+  } catch (e) { console.error("push detect:", e.message); }
+}
+
 function page() {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   return html.replace("<script", '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000"><link rel="apple-touch-icon" href="/app-icon.png"><link rel="icon" type="image/png" href="/app-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Nanma CRM"><meta name="apple-mobile-web-app-status-bar-style" content="black"><script>window.__NANMA_SERVER=true;</script><script src="/shim.js"></script><script')
@@ -227,6 +320,21 @@ const server = http.createServer(async (req, res) => {
     if (!P.startsWith("/api/")) return send(res, 404, "Not found", "text/plain");
     if (!u) return send(res, 401, { error: "signed_out" });
     if (P === "/api/me") return send(res, 200, { id: u.id, name: u.name, isOwner: u.isOwner, canEdit: u.canEdit });
+    if (P === "/api/push/status") { const k = fcmCfg(); const o = { configured: !!k }; if (u.level >= LV.owner) { o.project = k ? k.project_id : ""; o.devices = qColl.all("pushtok").reduce((n, r) => n + Object.keys((JSON.parse(r.data) || {}).list || {}).length, 0); } o.mine = Object.keys(pushToks(u.id)).length; return send(res, 200, o); }
+    if (P === "/api/push/register" && req.method === "POST") { const j = JSON.parse((await body(req, 4096)).toString() || "{}"); const t = String(j.token || ""); if (t.length < 20 || t.length > 4096) return send(res, 400, { error: "bad token" });
+      for (const r of qColl.all("pushtok")) { const d = JSON.parse(r.data) || {}; if (r.id !== u.id && d.list && d.list[t]) { delete d.list[t]; pushSaveToks(r.id, d.list); } }
+      const l = pushToks(u.id); l[t] = { at: Date.now(), platform: String(j.platform || "android").slice(0, 20) }; const keys = Object.keys(l); if (keys.length > 5) for (const x of keys.sort((a, b) => l[a].at - l[b].at).slice(0, keys.length - 5)) delete l[x]; pushSaveToks(u.id, l); return send(res, 200, { ok: true }); }
+    if (P === "/api/push/unregister" && req.method === "POST") { const j = JSON.parse((await body(req, 4096)).toString() || "{}"); const l = pushToks(u.id); delete l[String(j.token || "")]; pushSaveToks(u.id, l); return send(res, 200, { ok: true }); }
+    if (P === "/api/push/test" && req.method === "POST") { if (!fcmCfg()) return send(res, 400, { error: "Push isn't set up yet." }); const n = await pushSend([u.id], "🔔 Nanma CRM", "Test notification – push is working on this phone.", { href: "#hey" }); return send(res, 200, { sent: n }); }
+    if (P === "/api/push/key") {
+      if (u.level < LV.owner) return send(res, 403, { error: "Only the owner can set this up." });
+      if (req.method === "DELETE") { try { fs.unlinkSync(FCM_FILE); } catch (_) {} fcmTok = null; return send(res, 200, { ok: true }); }
+      if (req.method === "POST") { let k; try { k = JSON.parse((await body(req, 20000)).toString()); } catch (_) { return send(res, 400, { error: "That isn't a valid JSON file." }); }
+        if (!k || k.type !== "service_account" || !k.private_key || !k.client_email || !k.project_id) return send(res, 400, { error: "This isn't a Firebase service-account key. In Firebase: Project settings → Service accounts → Generate new private key." });
+        fs.writeFileSync(FCM_FILE, JSON.stringify(k), { mode: 0o600 }); fcmTok = null;
+        try { await fcmAccess(); } catch (e) { try { fs.unlinkSync(FCM_FILE); } catch (_) {} return send(res, 400, { error: "Google didn't accept this key: " + e.message }); }
+        return send(res, 200, { ok: true, project: k.project_id }); }
+    }
     if (P === "/api/profiles") { const ps = people(); const ids = (url.searchParams.get("ids") || "").split(",").filter(Boolean); const o = {}; for (const id of ids) { const n = (ps[id] || {}).name || (id === cfg.ownerId ? cfg.ownerName || "" : ""); if (n || ps[id]) o[id] = { id, name: n }; } return send(res, 200, o); }
     if (P === "/api/search") { const q = (url.searchParams.get("q") || "").toLowerCase(); const ps = people(); return send(res, 200, Object.entries(ps).filter(([, p]) => p.name && p.name.toLowerCase().includes(q)).slice(0, 20).map(([id, p]) => ({ id, name: p.name }))); }
     if (P === "/api/col") {
@@ -238,7 +346,7 @@ const server = http.createServer(async (req, res) => {
       const p = url.searchParams.get("p"); if (!validPath(p)) return send(res, 400, { code: "invalid_argument" });
       if (req.method === "GET") { if (!canRead(u, p)) return send(res, 200, { exists: false }); const r = qGet.get(p); return send(res, 200, r ? { exists: true, d: JSON.parse(r.data), v: r.ver } : { exists: false }); }
       if (!canWrite(u, p)) return send(res, 403, { code: "invalid_argument" });
-      if (req.method === "PUT") { const raw = (await body(req, 4e6)).toString(); const d = JSON.parse(raw); qSet.run(p, collOf(p), idOf(p), JSON.stringify(d), Date.now()); broadcast(p, d); return send(res, 200, { ok: true }); }
+      if (req.method === "PUT") { const raw = (await body(req, 4e6)).toString(); const d = JSON.parse(raw); const prev = qGet.get(p); qSet.run(p, collOf(p), idOf(p), JSON.stringify(d), Date.now()); broadcast(p, d); setImmediate(() => pushOnWrite(u.id, p, prev ? JSON.parse(prev.data) : null, d)); return send(res, 200, { ok: true }); }
       if (req.method === "DELETE") { qDel.run(p); broadcast(p, null); return send(res, 200, { ok: true }); }
     }
     if (P === "/api/events") {
